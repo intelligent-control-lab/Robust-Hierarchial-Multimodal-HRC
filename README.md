@@ -4,7 +4,7 @@
 
 † Peiqi Yu and Yuner Zhang contributed equally to this work.
 
-[Project website](https://patricia1019.github.io/HRC2026/) · [Toy car assembly demo](https://www.youtube.com/watch?v=uQEDsGZp1uM) · [Earlier preprint on arXiv (v2)](https://arxiv.org/abs/2411.15711v2)
+[Project website](https://patricia1019.github.io/HRC2026/) · [Earlier preprint on arXiv (v2)](https://arxiv.org/abs/2411.15711v2)
 
 ## Overview
 
@@ -12,15 +12,9 @@ This repository implements an intent- and progress-aware framework for human-led
 
 The expanded manuscript evaluates the framework in a toy car assembly study with 10 participants across 720 trials. With assistance-plan prediction and multimodal perception enabled, it reports a 91.8% average task success rate, 93.3% assistance-plan prediction accuracy, and an 84% overall user satisfaction score. Average completion time decreased by 15.9% relative to the study baseline without plan prediction or multimodal perception.
 
-## Video demonstrations
+## HRC demonstration
 
-### Intent- and progress-aware toy car assembly
-
-[![Watch the toy car assembly demo](https://i.ytimg.com/vi/uQEDsGZp1uM/hqdefault.jpg)](https://www.youtube.com/watch?v=uQEDsGZp1uM)
-
-### Original HRC demonstration
-
-[![Watch the original HRC demo](https://i.ytimg.com/vi/2kkANN9ueVY/maxresdefault.jpg)](https://www.youtube.com/watch?v=2kkANN9ueVY)
+[![Watch the HRC demo](https://i.ytimg.com/vi/2kkANN9ueVY/maxresdefault.jpg)](https://www.youtube.com/watch?v=2kkANN9ueVY)
 
 ## Pipeline
 
