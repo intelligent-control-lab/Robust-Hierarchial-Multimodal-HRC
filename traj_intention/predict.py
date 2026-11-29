@@ -82,9 +82,9 @@ class IntentionPredictor:
 
         if ood_flag:
             entropy = Categorical(probs = softmax(pred_intention,dim=1)[0].detach()).entropy()
-            if entropy > 0.4 and torch.argmax(pred_intention) != 3:
+            if entropy > 0.3 and torch.argmax(pred_intention) != 3:
                 batch_intention[0] = INTENTION_LIST["no_action"]
-            elif entropy > 0.5 and torch.argmax(pred_intention) == 3:
+            elif entropy > 0.4 and torch.argmax(pred_intention) == 3:
                 batch_intention[0] = INTENTION_LIST["no_action"]
 
         # if working_area_flag:
@@ -136,6 +136,7 @@ class IntentionPredictor:
                 if intention == INTENTION_LIST["get_connectors"]:
                     index = 16
                     right_wrist_traj = poses_world[:,:,index,0]
+                    pdb.set_trace()
                     if right_wrist_traj[0][-1] > -22: # TODO
                         print("modifying connectors!")
                         batch_intention[0] = INTENTION_LIST["no_action"]

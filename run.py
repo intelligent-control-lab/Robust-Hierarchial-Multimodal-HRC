@@ -24,6 +24,7 @@ sys.path.append(f'{FILE_DIR}/traj_intention')
 from predict import IntentionPredictor
 from Dataset import INTENTION_LIST
 
+
 def get_distance(detection):
     return (detection.spatialCoordinates.x**2+detection.spatialCoordinates.y**2+detection.spatialCoordinates.z**2)**0.5
 
@@ -53,7 +54,13 @@ def get_intention(index):
             return key
     return "no_action"
 
+def draw_landmarks(image, landmarks):
+    for idx, point in enumerate(landmarks):
+        x, y = int(point[0]), int(point[1])
+        cv2.circle(image, (x, y), 3, (0, 255, 0), -1)
+    return image
 def send_intention_to_ros(intention):
+    print(f"**************************INTENTION: {intention} *******************")
     pub = rospy.Publisher('chatter', String, queue_size=10)
     rospy.init_node('intention', anonymous=True)
     rospy.loginfo(intention)
@@ -101,6 +108,9 @@ def intention_sender(args):
     camRGB.setResolution(dai.ColorCameraProperties.SensorResolution.THE_1080_P)
     camRGB.setInterleaved(False)
     camRGB.setFps(internal_fps)
+
+    camRGB.setColorOrder(dai.ColorCameraProperties.ColorOrder.BGR)
+    camRGB.setPreviewKeepAspectRatio(False)
 
     monoLeft.setResolution(dai.MonoCameraProperties.SensorResolution.THE_400_P)
     monoLeft.setCamera("left")
@@ -159,9 +169,10 @@ def intention_sender(args):
 
     show_3d = False
     renderer = BlazeposeRenderer(
-                blazepose_model, 
-                show_3d=show_3d, 
+                blazepose_model,
+                show_3d=show_3d,
                 output=None)
+
 
     device = dai.Device()
     device.startPipeline(pipeline) 
@@ -169,7 +180,7 @@ def intention_sender(args):
     calib_lens_pos = calib_data.getLensPosition(dai.CameraBoardSocket.CAM_A)
     print(f"RGB calibration lens position: {calib_lens_pos}")
     camRGB.initialControl.setManualFocus(calib_lens_pos)
-    
+
     qDetection = device.getOutputQueue("Detection")
     qRgb = device.getOutputQueue("RGB")
     qBlazepose = device.getOutputQueue("Blazepose")
@@ -180,6 +191,7 @@ def intention_sender(args):
     startTime = time.monotonic()
     color = (255, 255, 255)
     traj = []
+
     #  定义编解码器并创建VideoWriter对象
     if video:
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
@@ -190,7 +202,7 @@ def intention_sender(args):
     intention_queue = []
     righthand_queue = []
     lefthand_queue = []
-    Predictor = IntentionPredictor(model_type=args.model_type)
+    Predictor = IntentionPredictor(model_type=args.model_type,ckpt_path="./traj_intention/checkpoints_new/final.pth")
     old_upperbody = 0
     old_intention = None
     if os.path.exists(f'{ROOT_DIR}/images{task[-3:]}'):
@@ -198,8 +210,9 @@ def intention_sender(args):
         shutil.rmtree(f'{ROOT_DIR}/images{task[-3:]}')
     os.makedirs(f'{ROOT_DIR}/images{task[-3:]}')
     while True:
-        frame = qRgb.get().getCvFrame()
-        
+        pkt = qRgb.get()  # 只取一次
+        frame = pkt.getCvFrame()
+
         if qDetection.has():
             detections = qDetection.get()
             detections = detections.detections
@@ -219,6 +232,7 @@ def intention_sender(args):
             
             if send_flag == 0:
                 # print(f'detection{counter}')
+
                 for detection in detections:
                     if detection.label == 15 and detection.confidence > 0.6:
                         x1 = int(detection.xmin * width)
@@ -269,7 +283,6 @@ def intention_sender(args):
                     masked_frame = renderer.draw(masked_frame, body)
                     # print(f'blazepose{counter}')
 
-
                     cv2.putText(masked_frame, "NN fps: {:.2f}".format(fps), (2, frame.shape[0] - 4), cv2.FONT_HERSHEY_TRIPLEX, 0.4, (255,255,255))
 
                     # save trajectory
@@ -290,7 +303,7 @@ def intention_sender(args):
                                 traj_queue.pop(0)
                                 traj_queue.append(upperbody)
                             assert len(traj_queue) <= frame_size, "the length of accumulated traj is longer than intention prediction frame size!"
-                            # intention prediction based on learning 
+                            # intention prediction based on learning
                             intention = None
                             if len(traj_queue)==frame_size: # send to intention prediction module
                                 poses = np.array(traj_queue)
@@ -320,10 +333,15 @@ def intention_sender(args):
                             # else:
                             #     intention = ""
                             # old_upperbody = upperbody
-                            righthand_pose = body.xyz/10 + righthand*100
-                            righthand_xpose = body.xyz[0]/10 + righthand[0]*100
-                            lefthand_pose = body.xyz/10 + lefthand*100
-                            lefthand_xpose = body.xyz[0]/10 + lefthand[0]*100
+                            # pdb.set_trace()
+                            # righthand_pose = body.xyz/10 + righthand*100
+                            # righthand_xpose = body.xyz[0]/10 + righthand[0]*100
+                            # lefthand_pose = body.xyz/10 + lefthand*100
+                            # lefthand_xpose = body.xyz[0]/10 + lefthand[0]*100
+                            righthand_pose = righthand * 100
+                            righthand_xpose = righthand[0]*100
+                            lefthand_pose = lefthand*100
+                            lefthand_xpose = lefthand[0]*100
                             if intention:
                                 if len(intention_queue) < send_window:
                                     if len(intention_queue) == 0:
@@ -344,27 +362,33 @@ def intention_sender(args):
                                     if intention != old_intention and intention == intention_queue[-1] and intention != "no_action":
                                         if intention == "get_connectors":
                                             if args.outer_restrict == 'working_area':
-                                                # if righthand_xpose < -40: 
-                                                if min(righthand_queue) < -33:
+                                                # if righthand_xpose < -40:
+                                                if max(lefthand_queue) > 40:
                                                     send_intention_to_ros(intention)
                                                     old_intention = intention
+                                                else:
+                                                    intention = "no_action"
                                             else:
                                                 send_intention_to_ros(intention)
                                                 old_intention = intention
                                         elif intention == "get_screws":
                                             if args.outer_restrict == 'working_area':
-                                                # if righthand_xpose > 100 or lefthand_xpose > 100: 
-                                                if max(righthand_queue) > 80 or max(lefthand_queue) > 80: 
+                                                # if righthand_xpose > 100 or lefthand_xpose > 100:
+                                                if max(lefthand_queue) > 40:
                                                     send_intention_to_ros(intention)
                                                     old_intention = intention
+                                                else:
+                                                    intention = "no_action"
                                             else:
                                                 send_intention_to_ros(intention)
                                                 old_intention = intention
                                         elif intention == "get_wheels":
                                             if args.outer_restrict == 'working_area':
-                                                if max(righthand_queue) > 100 or max(lefthand_queue) > 100: 
+                                                if min(righthand_queue) < -45:
                                                     send_intention_to_ros(intention)
                                                     old_intention = intention
+                                                else:
+                                                    intention = "no_action"
                                             else:
                                                 send_intention_to_ros(intention)
                                                 old_intention = intention
@@ -408,8 +432,6 @@ def intention_sender(args):
         video_out.release()
 
     device.close()
-
-
 if __name__ == '__main__':
     # path
     parentDir = Path(__file__).parent
@@ -428,11 +450,11 @@ if __name__ == '__main__':
                         help="send if intention is consecutively recognized in send_window")
     parser.add_argument('--video', action="store_true",
                     help="save video, else save images")
-    parser.add_argument('--restrict', type=str,default="ood",
+    parser.add_argument('--restrict', type=str,default="no",
                         help='four options:[no,working_area,ood,all]') 
     parser.add_argument('--outer_restrict',type=str,default="working_area",
                         help='outer restriction')
-    parser.add_argument('--model_type',type=str,default="final_intention",
+    parser.add_argument('--model_type',type=str,default="final_traj",
                         help='two options:[final_intention,final_traj]')
     args = parser.parse_args()
 

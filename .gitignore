@@ -2,4 +2,14 @@
 *.pbmm
 *.scorer
 # ignore dirs
+human_traj/
 
+# Local datasets, model weights, and generated files
+/rebuild/Testnew-4/
+/rebuild/runs/
+*.pt
+/*.wav
+/*.raw
+__pycache__/
+/.idea/
+/.mj_assets/

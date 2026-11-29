@@ -1,4 +1,4 @@
-name: hrc
+name: hrc_1
 channels:
   - defaults
 dependencies:
@@ -57,7 +57,7 @@ dependencies:
       - jupyter-core==5.4.0
       - jupyterlab-widgets==3.0.9
       - kiwisolver==1.4.5
-      - kortex-api==2.6.0.post3
+      # - kortex-api==2.6.0.post3
       - markupsafe==2.1.3
       - matplotlib==3.8.0
       - matplotlib-inline==0.1.6
@@ -89,9 +89,9 @@ dependencies:
       - stack-data==0.6.3
       - tenacity==8.2.3
       - threadpoolctl==3.2.0
-      - torch==1.12.0+cpu
-      - torchaudio==0.12.0+cpu
-      - torchvision==0.13.0+cpu
+      # - torch==1.12.0+cpu
+      # - torchaudio==0.12.0+cpu
+      # - torchvision==0.13.0+cpu
       - tqdm==4.66.1
       - traitlets==5.12.0
       - typing-extensions==4.8.0
@@ -102,4 +102,4 @@ dependencies:
       - widgetsnbextension==4.0.9
       - wrapt==1.15.0
       - zipp==3.17.0
-prefix: /home/peiqi/anaconda3/envs/hrc
+prefix: /home/peiqi/anaconda3/envs/hrc_1

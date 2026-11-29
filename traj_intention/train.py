@@ -56,8 +56,8 @@ if __name__ == '__main__':
 
     if args.no_mask:
         JSON_FILE = f'{ROOT_DIR}/cut_traj_nomask.json'
-    else:
-        JSON_FILE = f'{ROOT_DIR}/cut_traj_mask.json'
+    else: #### CHANGE THIS
+        JSON_FILE = f'{ROOT_DIR}/cut_traj.json'
 
     batch_size = args.batch_size
     dataset = MyDataset(JSON_FILE,ROOT_DIR,args,dataset_type="train",world_pose=args.pose_world)
@@ -89,9 +89,9 @@ if __name__ == '__main__':
         print(f'Epoch {epoch + 1}, Loss: {running_loss / count}')
         
     if args.filter_type:
-        torch.save(net.state_dict(), f'{FILE_DIR}/checkpoints/seq{args.seq_len}_pred{args.pred_len}_epoch{epochs}_whole_{args.input_type}_{args.model_type}_nomask{args.no_mask}_filter{args.filter_type}.pth')
+        torch.save(net.state_dict(), f'{FILE_DIR}/checkpoints_new/seq{args.seq_len}_pred{args.pred_len}_epoch{epochs}_whole_{args.input_type}_{args.model_type}_nomask{args.no_mask}_filter{args.filter_type}.pth')
     else:
-        torch.save(net.state_dict(), f'{FILE_DIR}/checkpoints/seq{args.seq_len}_pred{args.pred_len}_epoch{epochs}_whole_{args.input_type}_{args.model_type}_nomask{args.no_mask}.pth')
+        torch.save(net.state_dict(), f'{FILE_DIR}/checkpoints_new/seq{args.seq_len}_pred{args.pred_len}_epoch{epochs}_whole_{args.input_type}_{args.model_type}_nomask{args.no_mask}.pth')
 
 
     

@@ -44,7 +44,7 @@ if __name__ == '__main__':
                         DLinear with --individual, use this hyperparameter as the number of channels') 
     parser.add_argument('--half_body', type=int, default=False, 
                         help='whether to extract only half body keypoints') 
-    parser.add_argument('--test_whole', default=True,
+    parser.add_argument('--test_whole', default=False,
                         help='whether to test on build_cars tasks')
     parser.add_argument('--no_mask', action="store_true",
                         help='whether to remove mask')
@@ -71,9 +71,10 @@ if __name__ == '__main__':
     if args.no_mask:
         JSON_FILE = f'{ROOT_DIR}/cut_traj_nomask.json'
     else:
-        JSON_FILE = f'{ROOT_DIR}/cut_traj_mask.json'
+        JSON_FILE = f'{ROOT_DIR}/cut_traj.json'
 
-    # ckpt_path = f'{FILE_DIR}/checkpoints/seq{args.seq_len}_pred{args.pred_len}_epoch{args.epochs}_whole_{args.input_type}_{args.model_type}_nomask{args.no_mask}.pth'
+    #### CHANGE THIS!
+    ckpt_path = f'{FILE_DIR}/checkpoints_new/seq{args.seq_len}_pred{args.pred_len}_epoch{args.epochs}_whole_{args.input_type}_{args.model_type}_nomask{args.no_mask}.pth' #### CHANGE THIS!
     repeat_num = 1
     acc_list = {}
     for key,value in INTENTION_LIST.items():
@@ -90,13 +91,13 @@ if __name__ == '__main__':
         error = [0]*args.class_num
         intention_list = []
         labels_list = []
-        predictor = IntentionPredictor(model_type=args.model_type,no_mask=args.no_mask,filter_type=args.filter_type)
-        for batch,batch_world in tqdm(dataloader):
-            world_inputs,world_target_traj,world_labels = batch_world
-            inputs,target_traj,labels = batch # inputs.shape:[batch_size,seq_len,15*3]
+        predictor = IntentionPredictor(model_type=args.model_type,no_mask=args.no_mask,ckpt_path=ckpt_path)
+        for batch, batch_world in tqdm(dataloader):
+            world_inputs, world_target_traj, world_labels = batch_world
+            inputs, target_traj, labels = batch  # inputs.shape:[batch_size,seq_len,15*3]
             # pred_traj,pred_intention = model(inputs)
-            pred_traj,pred_intention = predictor.predict(inputs,args.restrict,world_inputs)
-            gap = 1 if sum(abs(pred_intention-labels))>0 else 0
+            pred_traj, pred_intention = predictor.predict(inputs, args.restrict, world_inputs)
+            gap = 1 if sum(abs(pred_intention - labels)) > 0 else 0
             count += gap
             if gap == 1:
                 error[labels[0]] += 1
@@ -106,6 +107,7 @@ if __name__ == '__main__':
 
         intention_list = np.array(intention_list)
         labels_list = np.array(labels_list)
+
         if len(confusion_matrix_norm)>0:
             confusion_matrix_norm += metrics.confusion_matrix(labels_list,intention_list,normalize='true')
         else:
@@ -128,16 +130,16 @@ if __name__ == '__main__':
         acc_list[key] = compute_mean_and_conf_interval(value)
     print(acc_list)
 
-    confusion_matrix_norm = confusion_matrix_norm / repeat_num
-    cm_display_norm_display = metrics.ConfusionMatrixDisplay(confusion_matrix = confusion_matrix_norm, display_labels = ["no_action","connectors","screws","wheels"])
-    cm_display_norm_display.plot(ax=plt.gca())
+    # confusion_matrix_norm = confusion_matrix_norm / repeat_num
+    # cm_display_norm_display = metrics.ConfusionMatrixDisplay(confusion_matrix = confusion_matrix_norm, display_labels = ["no_action","connectors","screws","wheels"])
+    # cm_display_norm_display.plot(ax=plt.gca())
     # plt.text(3, 0, np.round(confusion_matrix_norm[0,3],4), color='red', ha='center', va='center')
     # plt.text(2, 3, np.round(confusion_matrix_norm[3,2],3), color='red', ha='center', va='center')
-    if args.save_fig:
-        if args.test_whole:
-            plt.savefig(f'{FILE_DIR}/results/{args.model_type}/cm_norm_test_whole_{args.restrict}_restrict_{args.test_type}_nomask{args.no_mask}.jpg', bbox_inches = 'tight')
-        else:
-            plt.savefig(f'{FILE_DIR}/results/{args.model_type}/cm_norm_not_test_whole_{args.restrict}_restrict_{args.test_type}_nomask{args.no_mask}.jpg', bbox_inches = 'tight')
-    plt.close()
+    # if args.save_fig:
+    #     if args.test_whole:
+    #         plt.savefig(f'{FILE_DIR}/results/{args.model_type}/cm_norm_test_whole_{args.restrict}_restrict_{args.test_type}_nomask{args.no_mask}.jpg', bbox_inches = 'tight')
+    #     else:
+    #         plt.savefig(f'{FILE_DIR}/results/{args.model_type}/cm_norm_not_test_whole_{args.restrict}_restrict_{args.test_type}_nomask{args.no_mask}.jpg', bbox_inches = 'tight')
+    # plt.close()
     
 

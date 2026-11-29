@@ -18,6 +18,50 @@ from std_msgs.msg import String
 
 import pdb
 
+def list_input_devices():
+    pa = pyaudio.PyAudio()
+    print("=== Input Devices ===")
+    for i in range(pa.get_device_count()):
+        info = pa.get_device_info_by_index(i)
+        if int(info.get("maxInputChannels", 0)) > 0:
+            name = info.get("name", "")
+            host_api = info.get("hostApi", "")
+            sr = int(info.get("defaultSampleRate", 0))
+            print(f"[{i}] {name} | default SR: {sr} | hostApi: {host_api}")
+    pa.terminate()
+
+def pick_input_device(prefer_index=None):
+    """
+    Return (device_index, device_default_rate).
+    If prefer_index not usable, auto-pick a sane device (pulse/usb/mic), else first input device.
+    """
+    pa = pyaudio.PyAudio()
+    try:
+        if prefer_index is not None and prefer_index >= 0:
+            try:
+                info = pa.get_device_info_by_index(prefer_index)
+                if int(info.get("maxInputChannels", 0)) > 0:
+                    return prefer_index, int(info.get("defaultSampleRate"))
+            except Exception:
+                pass
+
+        fallback_idx, fallback_sr = None, None
+        for i in range(pa.get_device_count()):
+            info = pa.get_device_info_by_index(i)
+            if int(info.get("maxInputChannels", 0)) > 0:
+                name = info.get("name", "").lower()
+                sr = int(info.get("defaultSampleRate"))
+                if ("pulse" in name) or ("usb" in name) or ("mic" in name):
+                    return i, sr
+                if fallback_idx is None:
+                    fallback_idx, fallback_sr = i, sr
+
+        if fallback_idx is None:
+            raise RuntimeError("No input audio device found.")
+        return fallback_idx, fallback_sr
+    finally:
+        pa.terminate()
+
 class Audio(object):
     """Streams raw audio from microphone. Data is received in a separate thread, and stored in a buffer, to be read from."""
 
@@ -29,19 +73,30 @@ class Audio(object):
 
     def __init__(self, callback=None, device=None, input_rate=RATE_PROCESS, file=None):
         def proxy_callback(in_data, frame_count, time_info, status):
-            #pylint: disable=unused-argument
             if self.chunk is not None:
                 in_data = self.wf.readframes(self.chunk)
             callback(in_data)
             return (None, pyaudio.paContinue)
-        if callback is None: callback = lambda in_data: self.buffer_queue.put(in_data)
+
+        if callback is None:
+            callback = lambda in_data: self.buffer_queue.put(in_data)
+
         self.buffer_queue = queue.Queue()
         self.device = device
-        self.input_rate = input_rate
         self.sample_rate = self.RATE_PROCESS
+        self.pa = pyaudio.PyAudio()
+
+        # === choose a stable input device & rate ===
+        if self.device is None:
+            dev_index, dev_rate = pick_input_device(None)
+        else:
+            dev_index, dev_rate = pick_input_device(self.device)
+
+        # Use the device's default sample rate for the stream.
+        self.input_rate = dev_rate
+        self.CHANNELS = 1
         self.block_size = int(self.RATE_PROCESS / float(self.BLOCKS_PER_SECOND))
         self.block_size_input = int(self.input_rate / float(self.BLOCKS_PER_SECOND))
-        self.pa = pyaudio.PyAudio()
 
         kwargs = {
             'format': self.FORMAT,
@@ -50,17 +105,21 @@ class Audio(object):
             'input': True,
             'frames_per_buffer': self.block_size_input,
             'stream_callback': proxy_callback,
+            'input_device_index': dev_index
         }
 
         self.chunk = None
-        # if not default device
-        if self.device:
-            kwargs['input_device_index'] = self.device
-        elif file is not None:
+        if file is not None:
             self.chunk = 320
             self.wf = wave.open(file, 'rb')
-        # import ipdb; ipdb.set_trace()
-        self.stream = self.pa.open(**kwargs)
+
+        # Open safely; if this fails, raise a clear error instead of segfault.
+        try:
+            self.stream = self.pa.open(**kwargs)
+        except Exception as e:
+            self.pa.terminate()
+            raise RuntimeError(f"Failed to open input device index {dev_index} at {self.input_rate} Hz: {e}")
+
         self.stream.start_stream()
 
     def resample(self, data, input_rate):
@@ -166,8 +225,8 @@ def send_command_to_ros(command="stop",count=0):
     rate = rospy.Rate(10) # 10hz
     pub.publish(command)
     rate.sleep()
-    rospy.loginfo(command)
-    pub.publish(command)
+    # rospy.loginfo(command)
+    # pub.publish(command)
 
 def main(ARGS):
     # Load DeepSpeech model
@@ -205,7 +264,7 @@ def main(ARGS):
             if len(partial_transcription) > 0:
                 text = stream_context.finishStream()
                 # pdb.set_trace()
-                # print(f"Recognized:{text}")
+                print(f"Recognized:{text}")
                 send_flag = True
                 if text not in ["stop","short","long","get up","spin","rotate"]:
                     if "sh" in text or text == "sure" or "so" in text:
@@ -240,7 +299,7 @@ def main(ARGS):
         #     stream_context = model.createStream()
 
 if __name__ == '__main__':
-    DEFAULT_SAMPLE_RATE = 16000
+    DEFAULT_SAMPLE_RATE = 44100
 
     import argparse
     parser = argparse.ArgumentParser(description="Stream from microphone to DeepSpeech using VAD")
@@ -260,12 +319,19 @@ if __name__ == '__main__':
                         help="Path to the external scorer file.")
     parser.add_argument('-r', '--rate', type=int, default=DEFAULT_SAMPLE_RATE,
                         help=f"Input device sample rate. Default: {DEFAULT_SAMPLE_RATE}. Your device may require 44100.")
-    parser.add_argument('-d', '--device', type=int, default=14,
+    parser.add_argument('-d', '--device', type=int, default=18,
                         help="Device input index (Int) as listed by pyaudio.PyAudio.get_device_info_by_index(). If not provided, falls back to PyAudio.get_default_device().")
-    
+    parser.add_argument('--list-devices', action='store_true',
+                    help="List input audio devices and exit")
+
 
     ARGS = parser.parse_args()
     # ARGS = parser.parse_args(['-d',6])
     if ARGS.savewav: os.makedirs(ARGS.savewav, exist_ok=True)
 
+    if ARGS.list_devices:
+        list_input_devices()
+        exit(0)
+    
+    
     main(ARGS)

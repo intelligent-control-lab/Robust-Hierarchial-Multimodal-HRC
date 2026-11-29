@@ -8,8 +8,8 @@ from pathlib import Path
 import os,sys
 from Filter import Smooth_Filter
 sys.path.append('./depthai_blazepose')
-import mediapipe_utils as mpu
 FILE_DIR = Path(__file__).resolve().parent
+import mediapipe_utils as mpu
 import pdb
 
 INTENTION_LIST = {"no_action":0, "get_connectors":1,"get_screws":2,"get_wheels":3}
