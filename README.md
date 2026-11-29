@@ -1,72 +1,75 @@
-# Robustifying Long-term Human-Robot Collaboration through a Multimodal and Hierarchical Framework
+# Robustifying Long-term Human-Robot Collaboration through an Intent- and Progress-Aware Framework
 
-[Project website](https://patricia1019.github.io/HRC2026/) · [Paper on arXiv (v2)](https://arxiv.org/abs/2411.15711v2) · [Original demo](https://www.youtube.com/watch?v=2kkANN9ueVY)
+**Peiqi Yu†, Yuner Zhang†, Abulikemu Abuduweili, Jianlin Dou, Ruixuan Liu, and Changliu Liu**
 
-This repository contains the original hierarchical and multimodal HRC implementation. The project website also presents the newer intent- and progress-aware manuscript and its demonstration.
+† Peiqi Yu and Yuner Zhang contributed equally to this work.
 
-![Architecture](assets/images/architecture.png)
+[Project website](https://patricia1019.github.io/HRC2026/) · [Toy car assembly demo](https://www.youtube.com/watch?v=uQEDsGZp1uM) · [Earlier preprint on arXiv (v2)](https://arxiv.org/abs/2411.15711v2)
 
-## Abstract
-Long-term Human-Robot Collaboration (HRC) is crucial for developing flexible manufacturing systems and for integrating companion robots into daily human environments over extended periods. However, sustaining such collaborations requires overcoming challenges such as accurately understanding human intentions, maintaining robustness in noisy and dynamic environments, and adapting to diverse user behaviors.
-This paper presents a novel **multimodal** and **hierarchical** framework to address these challenges, facilitating efficient and robust long-term HRC. In particular, the proposed multimodal framework integrates visual observations with speech commands, which enables intuitive, natural, and flexible interactions between humans and robots. Additionally, our hierarchical approach for human detection and intention prediction significantly enhances the system's robustness, allowing robots to better understand human behaviors. The proactive understanding enables robots to take timely and appropriate actions based on predicted human intentions. 
-We deploy the proposed multimodal hierarchical framework to the KINOVA GEN3 robot and conduct extensive user studies on real-world long-term HRC experiments. 
-## Video demonstration
+## Overview
 
-[![Watch the original HRC demo](https://i.ytimg.com/vi/2kkANN9ueVY/maxresdefault.jpg)](https://www.youtube.com/watch?v=2kkANN9ueVY)
+This repository implements an intent- and progress-aware framework for human-led assembly with a KINOVA GEN3 robot. The robot estimates which parts are already assembled, predicts the next feasible step, and uses human motion and speech to decide when and how to assist. Explicit speech can override an inferred action or the suggested next step. For example, reaching for a connector can trigger delivery of the tube suggested by assembly progress, while saying “long” selects the long tube directly.
 
-## Environment
-### Hardware
-- KINOVA GEN3 robot arm
-- OAK-D Lite RGB-D camera
-- Microphone
+The expanded manuscript evaluates the framework in a toy car assembly study with 10 participants across 720 trials. With assistance-plan prediction and multimodal perception enabled, it reports a 91.8% average task success rate, 93.3% assistance-plan prediction accuracy, and an 84% overall user satisfaction score. Average completion time decreased by 15.9% relative to the study baseline without plan prediction or multimodal perception.
 
-### Software
-- Ubuntu 20.04
-- Python 3.9
-- ROS
+## Pipeline
 
-To set up the environment, run:
-```
+| Module | Entry point | Role |
+| --- | --- | --- |
+| Assembly progress | [`rebuild/perception.py`](rebuild/perception.py), [`rebuild/GCN.py`](rebuild/GCN.py) | Uses RGB-D observations, YOLO detections, and ICP registration to match parts to the target assembly. A graph convolutional network ranks candidate parts within the assembly rules. The node publishes the recommended tube type, assembly poses, and wheel status on `/build`, `/pose`, and `/wheel_flag`. |
+| Visual intent | [`run.py`](run.py), [`traj_intention/`](traj_intention/) | Uses depth to select the collaborator, BlazePose to estimate upper-body landmarks, and DLinear to forecast five pose frames from the previous five. The classifier predicts reaching for connectors, screws, or wheels, or no action. |
+| Speech recognition | [`speech/speech_recognize.py`](speech/speech_recognize.py) | Uses voice activity detection and DeepSpeech. The ROS receiver accepts `short`, `long`, `spin`, `rotate`, `get up`, and `stop` from this node. Visual intent and speech both publish on `/chatter`. |
+| Robot assistance | [`controller/receiver.py`](controller/receiver.py), [`controller/vision_module.py`](controller/vision_module.py) | Combines the intent and progress messages to select part delivery, rotation, lifting, or stopping. Uses robot pose feedback to execute waypoints and a robot-side RGB-D stream to localize tubes for grasping. |
+
+The manuscript also evaluates online adaptation that updates the trajectory predictor while keeping the action classifier fixed.
+
+## Setup
+
+The reference setup uses Ubuntu 20.04, Python 3.9, ROS 1, a KINOVA GEN3 arm with gripper, an OAK-D Lite for human pose estimation, a microphone, and an Intel RealSense RGB-D camera for assembly tracking. The receiver also expects registered RGB-D images and camera calibration on the robot-side `/camera/...` ROS topics.
+
+Create the Conda environment from the repository root.
+
+```bash
 conda env create -f env_ubuntu2004.yml
-
-conda activate hrc
+conda activate hrc_1
 ```
 
-## Prerequisites
+The nodes also require ROS Python bindings, including `rospy` and `cv_bridge`, and the perception dependencies used by the updated code, including DepthAI, PyTorch, PyTorch Geometric, Ultralytics, `pyrealsense2`, MediaPipe, and MuJoCo. Use ROS bindings compatible with the Python interpreter in the environment. For ROS bringup and the robot workspace, follow the [robot controller setup instructions](https://github.com/intelligent-control-lab/robot_controller_ros).
 
-Download `deepspeech-0.9.3-models.pbmm` and `deepspeech-0.9.3-models.scorer` from the [DeepSpeech 0.9.3 release](https://github.com/mozilla/DeepSpeech/releases/tag/v0.9.3) and save both files in `speech/`.
+### Model files
 
-Follow the [robot controller setup instructions](https://github.com/intelligent-control-lab/robot_controller_ros).
+The visual intent checkpoint is included at `traj_intention/checkpoints_new/final.pth`. Supply the following files before starting the corresponding nodes.
 
-To activate the robot controller, run:
-```
-source devel/setup.bash
+| Node | Required files |
+| --- | --- |
+| Assembly perception | `rebuild/runs/seg.pt` and `rebuild/runs/obb.pt` |
+| Robot-side tube detection | `models/best_yolov8_standing_tubes.pt` and `models/best_yolov8_lying_tubes.pt` |
+| Speech recognition | `speech/deepspeech-0.9.3-models.pbmm` and `speech/deepspeech-0.9.3-models.scorer` from the [DeepSpeech 0.9.3 release](https://github.com/mozilla/DeepSpeech/releases/tag/v0.9.3) |
 
-roslaunch kinova kinova_bringup.launch
+The four YOLO weight files are external prerequisites. The assembly script loads camera intrinsics from `rebuild/camera_intrinsics.npy` and uses a camera-to-robot transform defined in `rebuild/perception.py`. Use calibration that matches your camera placement and depth scale.
 
-rosrun rqt_gui rqt_gui
+## Run the pipeline
 
-roscore
-```
-Once the robot is activated, you can see the robot arm moving.
-
-## Usage
-
-Run these commands from the repository root in separate terminals with the `hrc` environment active. Use a task name ending in three digits, such as `task_id001`.
+Start the robot and camera drivers and ensure the ROS master is running. In each terminal, activate `hrc_1`, source the ROS workspace, and run from the repository root. Start each node in a separate terminal.
 
 ```bash
 python controller/receiver.py
+python rebuild/perception.py
+mkdir -p human_traj
 python run.py --show --task task_id001
-python speech/speech_recognize.py
+python speech/speech_recognize.py --device "$MICROPHONE_INDEX"
 ```
+
+The assembly node waits for an OK hand gesture before processing the scene. Use a fresh task name ending in three digits for each recording. Run `python speech/speech_recognize.py --list-devices` to find the microphone index, then set `MICROPHONE_INDEX` in the speech terminal.
 
 ## Citation
 
 ```bibtex
-@article{yu2024robustifying,
-  title = {Robustifying Long-term Human-Robot Collaboration through a Multimodal and Hierarchical Framework},
-  author = {Yu, Peiqi and Abuduweili, Abulikemu and Liu, Ruixuan and Liu, Changliu},
-  journal = {arXiv preprint arXiv:2411.15711},
-  year = {2024}
+@unpublished{yu2026robustifying,
+  title = {Robustifying Long-term Human-Robot Collaboration through an Intent- and Progress-Aware Framework},
+  author = {Yu, Peiqi and Zhang, Yuner and Abuduweili, Abulikemu and Dou, Jianlin and Liu, Ruixuan and Liu, Changliu},
+  year = {2026},
+  note = {Expanded manuscript},
+  url = {https://patricia1019.github.io/HRC2026/}
 }
 ```
