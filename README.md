@@ -18,7 +18,7 @@ The expanded manuscript evaluates the framework in a toy car assembly study with
 
 ## Pipeline
 
-![Architecture of the original multimodal and hierarchical HRC framework](assets/images/architecture.png)
+![Toy car task graph and intent- and progress-aware robot assistance framework](assets/images/architecture.png)
 
 | Module | Entry point | Role |
 | --- | --- | --- |
