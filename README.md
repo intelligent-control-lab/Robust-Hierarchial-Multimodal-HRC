@@ -18,7 +18,7 @@ The expanded manuscript evaluates the framework in a toy car assembly study with
 
 ## Pipeline
 
-![Toy car task graph and intent- and progress-aware robot assistance framework](assets/images/architecture.png)
+![Toy car task graph and intent- and progress-aware robot assistance framework](assets/images/intent-progress-framework.png)
 
 | Module | Entry point | Role |
 | --- | --- | --- |
