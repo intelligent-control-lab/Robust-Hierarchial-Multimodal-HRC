@@ -4,7 +4,7 @@
 
 † Peiqi Yu and Yuner Zhang contributed equally to this work.
 
-[Project website](https://patricia1019.github.io/HRC2026/) · [Earlier preprint on arXiv (v2)](https://arxiv.org/abs/2411.15711v2)
+[Project website](https://patricia1019.github.io/HRC2026/) · [arxiv](https://arxiv.org/abs/2411.15711v2) · [Video demo](https://www.youtube.com/watch?v=2kkANN9ueVY)
 
 ## Overview
 
